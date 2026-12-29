@@ -330,6 +330,7 @@ function place() {
     stopBootObserver();
     observeAnchorSize(a);
     setupAreaObserver(container);
+    renderPrefsBar();
 }
 
 function attach() {

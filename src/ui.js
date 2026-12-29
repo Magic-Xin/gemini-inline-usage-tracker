@@ -398,7 +398,12 @@ export function openPanel() {
 function playPanelIntro(full) {
     const u = S.ui;
     if (!u || !motionOK()) return;
-    const parts = [u.head, ...Object.values(u.rows).filter((r) => !r.root.hidden).map((r) => r.root), u.prefsBar, u.foot];
+    const parts = [
+        u.head,
+        ...Object.values(u.rows).filter((r) => !r.root.hidden).map((r) => r.root),
+        ...(u.prefsBar && !u.prefsBar.hidden ? [u.prefsBar] : []),
+        u.foot,
+    ];
     const delays = [0, 35, 70, 95, 115];
     parts.forEach((el, i) => {
         play(el, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],

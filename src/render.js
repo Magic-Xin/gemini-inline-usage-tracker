@@ -20,7 +20,7 @@ import {
 } from './utils.js';
 import { compute } from './parser.js';
 import { detectPlanBadge, fetchUsage } from './account.js';
-import { getPrefs } from './prefs.js';
+import { getPrefs, isConversationPath } from './prefs.js';
 
 export { extractCleanText };
 
@@ -426,6 +426,11 @@ export function renderRing() {
 export function renderPrefsBar() {
     const u = S.ui;
     if (!u?.prefsBar) return;
+
+    const inConversation = isConversationPath(location.pathname);
+    u.prefsBar.hidden = inConversation;
+    if (inConversation) return;
+
     const prefs = getPrefs();
 
     u.prefsBar.dataset.disabled = prefs.enabled ? '' : '1';
