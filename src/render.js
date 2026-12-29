@@ -1,9 +1,10 @@
-import { CFG, TIER_LABEL, t } from './config.js';
+import { CFG, RING_CIRC, TIER_LABEL, t } from './config.js';
 import { S } from './state.js';
 import {
     $,
     KF_POP_IN,
     KF_SWAP_IN,
+    extractCleanText,
     fmtClock,
     fmtDateTime,
     fmtDuration,
@@ -19,18 +20,9 @@ import {
 } from './utils.js';
 import { compute } from './parser.js';
 import { detectPlanBadge, fetchUsage } from './account.js';
+import { getPrefs } from './prefs.js';
 
-export function extractCleanText(el) {
-    if (!el) return '';
-    const clone = el.cloneNode(true);
-    for (const trash of clone.querySelectorAll('mat-icon, svg, [aria-hidden="true"], .mat-mdc-button-touch-target')) {
-        trash.remove();
-    }
-    return (clone.textContent || '')
-        .replace(/\b(?:keyboard_arrow_down|expand_more|arrow_drop_down)\b/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
+export { extractCleanText };
 
 export function detectCurrentModel(force = false) {
     const now = Date.now();
@@ -197,6 +189,9 @@ export function renderStrip() {
 
     u.strip.setAttribute('aria-label',
         `${t('tip')}: ${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%, ${t('week')} ${wk ? fmtPct(wk.pct) : '--'}%`);
+    if (u.ring) {
+        u.ring.setAttribute('aria-label', u.strip.getAttribute('aria-label'));
+    }
 
     if (u.link && S.user?.usagePath) u.link.href = S.user.usagePath;
 
@@ -236,6 +231,7 @@ export function renderPanel() {
 
     renderRow(u.rows.session, ses, 'session', v);
     renderRow(u.rows.weekly, wk, 'weekly', v);
+    renderPrefsBar();
 
     if (u.link && S.user?.usagePath) u.link.href = S.user.usagePath;
 
@@ -350,6 +346,117 @@ export function paintMeta() {
     u.sub.hidden = !sub;
     u.subDot.hidden = !sub;
     if (u.sub.dataset.tone !== tone) u.sub.dataset.tone = tone;
+
+    renderRing();
+}
+
+export function renderRing() {
+    const u = S.ui;
+    if (!u?.ring) return;
+    const v = S.view;
+    const ses = v?.session;
+    const wk = v?.weekly;
+    const g = S.gen;
+    const isLoading = !S.data && !S.error;
+
+    let state = '';
+    let level = ses?.level || 'ok';
+    let valTxt = '--';
+    let showUnit = false;
+    let arcPct = 0;
+    let tip = t('tip');
+
+    if (S.mode === 'live' && g) {
+        const sec = Math.floor((Date.now() - g.start) / 1000);
+        state = 'live';
+        level = 'ok';
+        valTxt = sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m`;
+        arcPct = 68;
+        tip = `${t('generating')} ${fmtElapsed(sec)} · ${S.currentModel}`;
+    } else if (S.mode === 'done' && g && g.delta > 0.04) {
+        state = 'delta';
+        valTxt = `+${fmtPct(g.delta)}`;
+        showUnit = true;
+        arcPct = ses ? Math.max(ses.pct, 2.5) : 0;
+        tip = `${t('thisReply', fmtPct(g.delta))} · ${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%`;
+    } else if (isLoading) {
+        state = 'loading';
+        level = 'ok';
+        valTxt = '…';
+        arcPct = 35;
+        tip = t('loading');
+    } else if (v?.isFree) {
+        state = S.error ? 'error' : 'free';
+        level = S.error ? 'danger' : 'ok';
+        valTxt = S.error ? '!' : 'Free';
+        arcPct = S.error ? 100 : 28;
+        tip = S.error ? t('failedShort') : `${t('freePlan')} · ${t('freeSub')}`;
+    } else if (S.error && !ses) {
+        state = 'error';
+        level = 'danger';
+        valTxt = '!';
+        arcPct = 100;
+        tip = t('failedShort');
+    } else {
+        const curPct = ses ? (S.num.ses.v ?? ses.pct) : 0;
+        valTxt = ses ? fmtPct(curPct) : '--';
+        showUnit = Boolean(ses);
+        level = S.error ? 'danger' : (ses?.level || 'ok');
+        arcPct = ses && ses.pct > 0 ? Math.max(ses.pct, 2.5) : 0;
+        const parts = [`${t('s5h')} ${ses ? fmtPct(ses.pct) : '--'}%`];
+        if (ses?.resetAt) parts.push(resetText(ses.resetAt));
+        if (wk) parts.push(`${t('week')} ${fmtPct(wk.pct)}%`);
+        tip = parts.join(' · ');
+    }
+
+    u.ring.dataset.state = state;
+    u.ring.dataset.level = level;
+    u.ring.dataset.wide = valTxt.length >= 3 ? '1' : '';
+    if (u.ring.title !== tip) u.ring.title = tip;
+
+    setText(u.ringVal, valTxt);
+    u.ringUnit.hidden = !showUnit;
+
+    const offset = (RING_CIRC * (1 - Math.min(100, Math.max(0, arcPct)) / 100)).toFixed(2);
+    if (u.ringArc.style.strokeDashoffset !== offset) {
+        u.ringArc.style.strokeDashoffset = offset;
+    }
+}
+
+export function renderPrefsBar() {
+    const u = S.ui;
+    if (!u?.prefsBar) return;
+    const prefs = getPrefs();
+
+    u.prefsBar.dataset.disabled = prefs.enabled ? '' : '1';
+    u.prefsToggle.setAttribute('aria-checked', String(Boolean(prefs.enabled)));
+    u.prefsToggle.classList.toggle('is-on', Boolean(prefs.enabled));
+
+    if (prefs.model?.label) {
+        setText(u.prefsModelText, prefs.model.label);
+        u.prefsModelChip.dataset.has = '1';
+        u.prefsModelClear.hidden = false;
+    } else {
+        setText(u.prefsModelText, t('prefsModelAuto'));
+        u.prefsModelChip.dataset.has = '';
+        u.prefsModelClear.hidden = true;
+    }
+
+    const activeKey = prefs.thinking?.key || '';
+    let matchedStandard = false;
+    for (const btn of u.prefsLevelBtns) {
+        const isOn = (btn.dataset.levelKey || '') === activeKey;
+        if (isOn) matchedStandard = true;
+        btn.classList.toggle('is-active', isOn);
+        btn.setAttribute('aria-pressed', String(isOn));
+    }
+
+    if (activeKey && !matchedStandard) {
+        u.prefsLevelCustom.hidden = false;
+        setText(u.prefsLevelCustom, prefs.thinking.label || activeKey);
+    } else {
+        u.prefsLevelCustom.hidden = true;
+    }
 }
 
 export async function refresh(force = false) {

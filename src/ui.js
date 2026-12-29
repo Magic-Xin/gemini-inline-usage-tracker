@@ -1,4 +1,4 @@
-import { CFG, ID, SID, t } from './config.js';
+import { CFG, ID, RING_CIRC, RING_R, SID, t } from './config.js';
 import { S } from './state.js';
 import {
     ICON,
@@ -9,10 +9,18 @@ import {
     motionOK,
     play,
     resetFill,
+    s,
     setText,
 } from './utils.js';
 import { getCurrentUser } from './account.js';
-import { detectCurrentModel, refresh, render } from './render.js';
+import {
+    applyThinkingNow,
+    getPrefs,
+    setPrefsEnabled,
+    setSavedModel,
+    setSavedThinking,
+} from './prefs.js';
+import { detectCurrentModel, refresh, render, renderPrefsBar } from './render.js';
 import cssText from './styles.css';
 
 export function injectStyle() {
@@ -85,6 +93,46 @@ export function buildUI() {
                 (u.plan = h('span', { class: 'gut-plan', 'data-level': 'ok' })),
                 icon(ICON.chevron, 14, 'gut-chevron')))));
 
+    const ringSvg = s('svg', {
+        class: 'gut-ring-svg',
+        viewBox: '0 0 40 40',
+        width: '38',
+        height: '38',
+        'aria-hidden': 'true',
+    },
+        s('defs', {},
+            s('linearGradient', { id: 'gut-ring-grad', x1: '0%', y1: '0%', x2: '100%', y2: '100%' },
+                s('stop', { offset: '0%', 'stop-color': '#4285f4' }),
+                s('stop', { offset: '52%', 'stop-color': '#9b72cb' }),
+                s('stop', { offset: '100%', 'stop-color': '#d96570' }))),
+        s('circle', {
+            class: 'gut-ring-track',
+            cx: '20', cy: '20', r: String(RING_R),
+            fill: 'none', 'stroke-width': '2.6',
+        }),
+        (u.ringArc = s('circle', {
+            class: 'gut-ring-arc',
+            cx: '20', cy: '20', r: String(RING_R),
+            fill: 'none', 'stroke-width': '2.6', 'stroke-linecap': 'round',
+            'stroke-dasharray': String(RING_CIRC),
+            'stroke-dashoffset': String(RING_CIRC),
+        })));
+
+    u.ringVal = h('span', { class: 'gut-ring-val', text: '--' });
+    u.ringUnit = h('span', { class: 'gut-ring-unit', text: '%', hidden: true });
+    u.ring = h('button', {
+        class: 'gut-ring',
+        type: 'button',
+        'data-level': 'ok',
+        'aria-haspopup': 'dialog',
+        'aria-expanded': 'false',
+        'aria-controls': 'gut-panel',
+        'aria-label': t('tip'),
+    },
+        ringSvg,
+        h('span', { class: 'gut-ring-label' }, u.ringVal, u.ringUnit),
+        h('span', { class: 'gut-ring-pin-dot', 'aria-hidden': 'true' }));
+
     u.rows = {
         session: buildRow('sessionTitle', 'sessionWin'),
         weekly: buildRow('weeklyTitle', 'weeklyWin'),
@@ -118,6 +166,73 @@ export function buildUI() {
         logoFallback.removeAttribute('hidden');
     }, { once: true });
 
+    u.prefsToggle = h('button', {
+        class: 'gut-switch',
+        type: 'button',
+        role: 'switch',
+        'aria-checked': 'true',
+        title: t('prefsEnableTip'),
+        'aria-label': t('prefsEnableTip'),
+    }, h('span', { class: 'gut-switch-thumb' }));
+
+    u.prefsModelText = h('span', { class: 'gut-pref-model-text', text: t('prefsModelAuto') });
+    u.prefsModelClear = h('button', {
+        class: 'gut-pref-clear',
+        type: 'button',
+        title: t('prefsClearModel'),
+        'aria-label': t('prefsClearModel'),
+        text: '×',
+        hidden: true,
+    });
+    u.prefsModelChip = h('span', { class: 'gut-pref-model' }, u.prefsModelText, u.prefsModelClear);
+
+    const levelDefs = [
+        { key: '', label: t('prefsLevelAuto'), rawLabel: '' },
+        { key: 'low', label: t('prefsLevelLow'), rawLabel: 'Low' },
+        { key: 'medium', label: t('prefsLevelMed'), rawLabel: 'Medium' },
+        { key: 'high', label: t('prefsLevelHigh'), rawLabel: 'High' },
+    ];
+    u.prefsLevelBtns = levelDefs.map((d) => {
+        const btn = h('button', {
+            class: 'gut-seg-btn',
+            type: 'button',
+            'data-level-key': d.key,
+            'aria-pressed': 'false',
+            text: d.label,
+        });
+        btn.addEventListener('click', () => {
+            if (!d.key) setSavedThinking(null);
+            else applyThinkingNow(d.key, d.rawLabel);
+        });
+        return btn;
+    });
+    u.prefsLevelCustom = h('button', {
+        class: 'gut-seg-btn is-active',
+        type: 'button',
+        'aria-pressed': 'true',
+        hidden: true,
+    });
+
+    u.prefsBar = h('div', { class: 'gut-prefs' },
+        h('div', { class: 'gut-prefs-left' },
+            u.prefsToggle,
+            h('span', { class: 'gut-prefs-title', text: t('prefsTitle') }),
+            u.prefsModelChip),
+        h('div', { class: 'gut-prefs-right' },
+            h('span', { class: 'gut-prefs-label', text: t('prefsThinking') }),
+            h('div', { class: 'gut-seg', role: 'group', 'aria-label': t('prefsThinking') },
+                ...u.prefsLevelBtns,
+                u.prefsLevelCustom)));
+
+    u.prefsToggle.addEventListener('click', () => {
+        const cur = getPrefs();
+        setPrefsEnabled(!cur.enabled);
+    });
+    u.prefsModelClear.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSavedModel(null);
+    });
+
     u.panel = h('div', { id: 'gut-panel', class: 'gut-panel', role: 'dialog', 'aria-hidden': 'true', inert: true, 'aria-label': t('panelTitle') },
         (u.head = h('div', { class: 'gut-head' },
             h('div', { class: 'gut-head-left' },
@@ -129,6 +244,7 @@ export function buildUI() {
                     (u.account = h('span', { class: 'gut-account', hidden: true })))),
             h('div', { class: 'gut-head-actions' }, u.pinBtn, u.refreshBtn))),
         h('div', { class: 'gut-rows' }, u.rows.session.root, u.rows.weekly.root),
+        u.prefsBar,
         (u.foot = h('div', { class: 'gut-foot' },
             h('div', { class: 'gut-foot-left' },
                 (u.status = h('button', { class: 'gut-status', type: 'button', title: t('refresh') },
@@ -140,7 +256,7 @@ export function buildUI() {
 
     u.live = h('div', { class: 'gut-sr-only', 'aria-live': 'polite', 'aria-atomic': 'true' });
 
-    u.root = h('div', { id: ID, class: 'is-loading' }, u.strip, u.panel, u.live);
+    u.root = h('div', { id: ID, class: 'is-loading' }, u.strip, u.ring, u.panel, u.live);
 
     /* 交互：悬停预览 / 点击常驻条切换展开 / 图钉按钮真正固定 */
     u.root.addEventListener('pointerenter', (e) => {
@@ -167,6 +283,7 @@ export function buildUI() {
             toggleStrip();
         }
     });
+    u.ring.addEventListener('click', toggleStrip);
     u.pinBtn.addEventListener('click', () => {
         if (!S.pinned) {
             S.sticky = true;
@@ -253,9 +370,11 @@ export function openPanel() {
     S.open = true;
     S.ui.root.classList.add('is-open');
     S.ui.strip.setAttribute('aria-expanded', 'true');
+    S.ui.ring.setAttribute('aria-expanded', 'true');
     S.ui.panel.setAttribute('aria-hidden', 'false');
     S.ui.panel.inert = false;
     detectCurrentModel(true);
+    renderPrefsBar();
     const freshUser = getCurrentUser();
     const switched = S.user && freshUser.usagePath !== S.user.usagePath;
     if (!S.user || switched || (freshUser.email && !S.user.email)) {
@@ -279,8 +398,8 @@ export function openPanel() {
 function playPanelIntro(full) {
     const u = S.ui;
     if (!u || !motionOK()) return;
-    const parts = [u.head, ...Object.values(u.rows).filter((r) => !r.root.hidden).map((r) => r.root), u.foot];
-    const delays = [0, 35, 70, 100];
+    const parts = [u.head, ...Object.values(u.rows).filter((r) => !r.root.hidden).map((r) => r.root), u.prefsBar, u.foot];
+    const delays = [0, 35, 70, 95, 115];
     parts.forEach((el, i) => {
         play(el, [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
             { duration: 240, delay: delays[Math.min(i, delays.length - 1)], fill: 'backwards' });
@@ -303,9 +422,10 @@ export function closePanel(restoreFocus = false) {
     if (!S.ui) return;
     S.ui.root.classList.remove('is-open');
     S.ui.strip.setAttribute('aria-expanded', 'false');
+    S.ui.ring.setAttribute('aria-expanded', 'false');
     S.ui.panel.setAttribute('aria-hidden', 'true');
     S.ui.panel.inert = true;
-    if (restoreFocus) S.ui.strip.focus({ preventScroll: true });
+    if (restoreFocus) (S.layout === 'ring' ? S.ui.ring : S.ui.strip).focus({ preventScroll: true });
 }
 
 export function toggleStrip() {

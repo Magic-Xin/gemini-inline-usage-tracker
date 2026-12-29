@@ -3,8 +3,12 @@ import { S } from './state.js';
 import { $, TZ_SUFFIX, fmtBannerClock } from './utils.js';
 import { getCurrentUser } from './account.js';
 import { buildUI, closePanel } from './ui.js';
-import { refresh, render, renderPanel } from './render.js';
+import { refresh, render, renderPanel, renderPrefsBar } from './render.js';
 import { findStopBtn, startLive } from './live.js';
+import { isConversationPath, onNewChatRoute, setPrefsChangeListener } from './prefs.js';
+
+const RING_SIZE = 42;
+const RING_GAP = 12;
 
 let lastBannerCheckAt = 0;
 let lastBannerRefreshAt = 0;
@@ -97,8 +101,80 @@ function observeAnchorSize(anchor) {
             S.lastAnchorW = w;
             S.ui?.root.style.setProperty('--gut-w', `${w}px`);
         }
+        if (S.layout === 'ring' || isConversationPath(location.pathname)) {
+            place();
+        }
     });
     S.resizeObs.observe(anchor);
+}
+
+function observeLayoutContainer(target) {
+    if (!window.ResizeObserver || !target || S.layoutResizeTarget === target) return;
+    S.layoutResizeObs?.disconnect();
+    S.layoutResizeTarget = target;
+    S.layoutResizeObs = new ResizeObserver(() => {
+        if (S.ui && S.anchor?.isConnected && (S.layout === 'ring' || isConversationPath(location.pathname))) {
+            place();
+            pumpRingSync(360);
+        }
+    });
+    S.layoutResizeObs.observe(target);
+}
+
+function findWideContainer(anchor, rect) {
+    let cur = anchor?.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+        const r = cur.getBoundingClientRect();
+        if (r.width > rect.width + 64) return cur;
+        cur = cur.parentElement;
+    }
+    return document.body;
+}
+
+function syncRingPosition(rect) {
+    const root = S.ui?.root;
+    if (!root || S.layout !== 'ring') return;
+    const r = rect || S.anchor?.getBoundingClientRect();
+    if (!r || r.width < 200 || r.height < 20 || r.bottom <= 0 || r.top >= window.innerHeight) {
+        root.classList.remove('is-ready');
+        return;
+    }
+
+    const left = Math.round(r.right + RING_GAP);
+    const bottomOffset = Math.min(Math.max(6, Math.round((r.height - RING_SIZE) / 2)), 14);
+    const rawTop = Math.round(r.bottom - RING_SIZE - bottomOffset);
+    const top = Math.min(window.innerHeight - RING_SIZE - 8, Math.max(8, rawTop));
+
+    const panelW = Math.min(540, Math.max(300, window.innerWidth - 24));
+    const defaultPanelRight = left + RING_SIZE;
+    const defaultPanelLeft = defaultPanelRight - panelW;
+    let panelRight = 0;
+    if (defaultPanelLeft < 12) {
+        panelRight = defaultPanelLeft - 12;
+    } else if (defaultPanelRight > window.innerWidth - 12) {
+        panelRight = defaultPanelRight - (window.innerWidth - 12);
+    }
+
+    root.style.setProperty('--gut-ring-left', `${left}px`);
+    root.style.setProperty('--gut-ring-top', `${top}px`);
+    root.style.setProperty('--gut-ring-panel-w', `${panelW}px`);
+    root.style.setProperty('--gut-ring-panel-right', `${Math.round(panelRight)}px`);
+    root.classList.add('is-ready');
+}
+
+export function pumpRingSync(durationMs = 360) {
+    if (S.layout !== 'ring') return;
+    S.ringSyncUntil = Math.max(S.ringSyncUntil, performance.now() + durationMs);
+    if (S.ringSyncRaf) return;
+    const step = (now) => {
+        S.ringSyncRaf = 0;
+        if (S.layout !== 'ring' || !S.anchor?.isConnected) return;
+        syncRingPosition();
+        if (now < S.ringSyncUntil) {
+            S.ringSyncRaf = requestAnimationFrame(step);
+        }
+    };
+    S.ringSyncRaf = requestAnimationFrame(step);
 }
 
 function areaTick() {
@@ -219,14 +295,38 @@ function place() {
         root.style.setProperty('--gut-w', `${w}px`);
     }
 
-    const toggle = container.querySelector('chat-spark-toggle');
-    if (toggle?.parentNode === container) {
-        if (toggle.previousElementSibling !== root) container.insertBefore(root, toggle);
-    } else if (insertAfter.nextElementSibling !== root) {
-        insertAfter.insertAdjacentElement('afterend', root);
+    const wide = findWideContainer(a, rect);
+    const wideRect = wide ? wide.getBoundingClientRect() : null;
+    const rightBound = Math.min(window.innerWidth, wideRect ? wideRect.right : window.innerWidth);
+    const availRight = rightBound - rect.right;
+    const wantsRing = isConversationPath(location.pathname);
+    const useRing = wantsRing && availRight >= RING_SIZE + RING_GAP + 6;
+
+    if (useRing) {
+        S.layout = 'ring';
+        root.classList.add('is-ring');
+        if (root.parentElement !== document.body && document.body) {
+            document.body.appendChild(root);
+        }
+        syncRingPosition(rect);
+        observeLayoutContainer(wide);
+    } else {
+        S.layout = 'strip';
+        root.classList.remove('is-ring');
+        root.style.removeProperty('--gut-ring-left');
+        root.style.removeProperty('--gut-ring-top');
+        root.style.removeProperty('--gut-ring-panel-w');
+        root.style.removeProperty('--gut-ring-panel-right');
+
+        const toggle = container.querySelector('chat-spark-toggle');
+        if (toggle?.parentNode === container) {
+            if (toggle.previousElementSibling !== root) container.insertBefore(root, toggle);
+        } else if (insertAfter.nextElementSibling !== root) {
+            insertAfter.insertAdjacentElement('afterend', root);
+        }
+        root.classList.add('is-ready');
     }
 
-    root.classList.add('is-ready');
     stopBootObserver();
     observeAnchorSize(a);
     setupAreaObserver(container);
@@ -242,14 +342,17 @@ function attach() {
 
     if (!S.ui) {
         S.ui = buildUI();
+        setPrefsChangeListener(renderPrefsBar);
         syncTheme();
         place();
         render(true);
         refresh(true);
+        onNewChatRoute();
         return;
     }
     place();
     syncTheme();
+    onNewChatRoute();
 }
 
 export function scheduleAttach() {
@@ -265,15 +368,25 @@ export function scheduleAttach() {
 
 export function healthTick() {
     if (document.hidden) return;
+    onNewChatRoute();
     if (!S.anchor?.isConnected || !S.ui?.root.isConnected) {
         S.ui?.root.classList.remove('is-ready');
         S.areaObserver?.disconnect();
         S.areaObsTarget = null;
         S.resizeObs?.disconnect();
         S.resizeObsTarget = null;
+        S.layoutResizeObs?.disconnect();
+        S.layoutResizeTarget = null;
         ensureBootObserver();
         scheduleAttach();
         return;
+    }
+
+    const wantsRing = isConversationPath(location.pathname);
+    if (wantsRing !== (S.layout === 'ring')) {
+        place();
+    } else if (S.layout === 'ring') {
+        syncRingPosition();
     }
 
     if (S.user && !S.user.email && S.emailTries < 8) {
@@ -302,6 +415,11 @@ export function slowTick() {
 function onRouteChange() {
     S.emailTries = 0;
     scheduleAttach();
+    onNewChatRoute();
+    if (S.ui && S.anchor?.isConnected) {
+        place();
+        if (S.layout === 'ring') pumpRingSync(450);
+    }
     const newUser = getCurrentUser();
     if (S.user && S.user.usagePath !== newUser.usagePath) refresh(true);
 }
@@ -320,6 +438,12 @@ export function setupHooks() {
     }
     window.addEventListener('popstate', onRouteChange, { passive: true });
     window.addEventListener('hashchange', scheduleAttach, { passive: true });
+    window.addEventListener('resize', () => {
+        if (S.ui && S.anchor?.isConnected) {
+            place();
+            if (S.layout === 'ring') pumpRingSync(300);
+        }
+    }, { passive: true });
 
     document.addEventListener('visibilitychange', () => {
         if (document.hidden) return;
@@ -333,14 +457,14 @@ export function setupHooks() {
     }, { passive: true });
 
     const closeIfOutside = (e) => {
-        if (!S.open || !S.ui || S.pinned) return;
+        if (!S.open || !S.ui || S.pinned || S.prefsApplying) return;
         const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
         if (!path.includes(S.ui.root) && !S.ui.root.contains(e.target)) closePanel();
     };
     document.addEventListener('pointerdown', closeIfOutside, true);
     document.addEventListener('focusin', closeIfOutside, true);
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && S.open) {
+        if (e.key === 'Escape' && S.open && !S.prefsApplying) {
             const focusInside = S.ui?.root.contains(document.activeElement);
             closePanel(focusInside);
         }

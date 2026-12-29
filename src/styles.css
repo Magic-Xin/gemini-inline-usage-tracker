@@ -25,6 +25,9 @@
     --gut-card: color-mix(in srgb, var(--gut-primary) 3.5%, var(--gut-surface-high));
     --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #faf9f9));
     --gut-strip-sub: #5f6368;
+    --gut-ring-bg: rgba(255, 255, 255, 0.88);
+    --gut-ring-bg-hover: #ffffff;
+    --gut-ring-shadow: 0 2px 10px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.05);
 
     width: 100%;
     max-width: var(--gut-w, 760px);
@@ -79,6 +82,9 @@
     --gut-card: color-mix(in srgb, var(--gut-primary) 5%, var(--gut-surface-high));
     --gut-strip-bg: var(--lumi-sys-color--surface, var(--gem-sys-color--surface, #131314));
     --gut-strip-sub: #a8acab;
+    --gut-ring-bg: rgba(30, 31, 32, 0.88);
+    --gut-ring-bg-hover: rgba(40, 42, 44, 0.96);
+    --gut-ring-shadow: 0 4px 14px rgba(0, 0, 0, 0.36), 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 #gut [data-level="ok"]     { --lv: var(--gut-primary); --lv-end: var(--gut-primary-end); --lv-t: var(--gut-text);     --lv-bg: transparent; }
@@ -88,9 +94,163 @@
 #gut button { appearance: none; background: transparent; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; }
 #gut svg { display: block; flex-shrink: 0; }
 #gut [hidden] { display: none !important; }
-#gut button:focus-visible, #gut a:focus-visible, #gut .gut-strip:focus-visible {
+#gut button:focus-visible, #gut a:focus-visible, #gut .gut-strip:focus-visible, #gut .gut-ring:focus-visible {
     outline: 2px solid var(--gut-primary);
     outline-offset: 2px;
+}
+
+/* ── 对话页右侧环形模式（ChatGPT 风格） ── */
+#gut:not(.is-ring) .gut-ring { display: none; }
+#gut.is-ring {
+    position: fixed;
+    left: var(--gut-ring-left, -9999px);
+    top: var(--gut-ring-top, -9999px);
+    width: 42px;
+    height: 42px;
+    max-width: none;
+    margin: 0;
+    z-index: 60;
+}
+#gut.is-ring .gut-strip { display: none; }
+
+#gut .gut-ring {
+    position: relative;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--gut-ring-bg);
+    border: 1px solid var(--gut-border);
+    box-shadow: var(--gut-ring-shadow);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+#gut .gut-ring:hover {
+    background: var(--gut-ring-bg-hover);
+    border-color: var(--gut-card-border-hover);
+    transform: scale(1.06);
+}
+#gut .gut-ring:active {
+    transform: scale(0.95);
+}
+#gut.is-open .gut-ring,
+#gut.is-pinned .gut-ring {
+    background: var(--gut-ring-bg-hover);
+    border-color: color-mix(in srgb, var(--gut-primary) 42%, var(--gut-border));
+    box-shadow: var(--gut-ring-shadow), 0 0 0 3px color-mix(in srgb, var(--gut-primary) 12%, transparent);
+}
+#gut.is-generating .gut-ring {
+    border-color: rgba(155, 114, 203, 0.36);
+    box-shadow: var(--gut-ring-shadow), 0 0 12px rgba(155, 114, 203, 0.24);
+}
+#gut.is-done .gut-ring {
+    animation: gut-done-flash 0.7s cubic-bezier(0.2, 0, 0, 1);
+}
+
+#gut .gut-ring-svg {
+    width: 38px;
+    height: 38px;
+    display: block;
+    overflow: visible;
+}
+#gut .gut-ring-track {
+    stroke: var(--gut-track);
+}
+#gut .gut-ring-arc {
+    stroke: var(--lv, var(--gut-primary));
+    transform: rotate(-90deg);
+    transform-origin: 20px 20px;
+    transition: stroke-dashoffset 0.55s cubic-bezier(0.2, 0, 0, 1), stroke 0.3s ease, opacity 0.25s ease;
+}
+#gut:not(.is-generating):not(.is-loading) .gut-ring[data-level="danger"] .gut-ring-arc {
+    animation: gut-danger-pulse 2.2s ease-in-out infinite;
+}
+#gut.is-generating .gut-ring-svg {
+    animation: gut-spin 1.6s linear infinite;
+}
+#gut.is-generating .gut-ring-arc {
+    stroke: url(#gut-ring-grad);
+    transition: stroke-dashoffset 0.25s ease;
+}
+#gut.is-loading:not(.is-generating) .gut-ring-svg {
+    animation: gut-spin 1.4s linear infinite;
+}
+#gut.is-loading:not(.is-generating) .gut-ring-arc {
+    stroke: var(--gut-text-3);
+    opacity: 0.6;
+}
+
+#gut .gut-ring-label {
+    position: absolute;
+    inset: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding-top: 1px;
+    gap: 0.5px;
+    line-height: 1;
+    pointer-events: none;
+    color: var(--lv-t, var(--gut-text));
+    font-variant-numeric: tabular-nums;
+}
+#gut .gut-ring-val {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+}
+#gut .gut-ring[data-wide="1"] .gut-ring-val {
+    font-size: 9px;
+    letter-spacing: -0.45px;
+}
+#gut .gut-ring[data-state="free"] .gut-ring-val {
+    font-size: 8.5px;
+    font-weight: 600;
+    color: var(--gut-primary);
+}
+#gut .gut-ring[data-state="delta"] .gut-ring-val,
+#gut .gut-ring[data-state="delta"] .gut-ring-unit {
+    color: var(--gut-primary);
+}
+#gut .gut-ring-unit {
+    font-size: 7px;
+    font-weight: 500;
+    opacity: 0.72;
+    margin-top: 1px;
+}
+
+#gut .gut-ring-pin-dot {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--gut-primary);
+    box-shadow: 0 0 0 1.5px var(--gut-ring-bg);
+    opacity: 0;
+    transform: scale(0.5);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+#gut.is-pinned .gut-ring-pin-dot {
+    opacity: 1;
+    transform: scale(1);
+}
+
+#gut.is-ring .gut-panel {
+    left: auto;
+    right: var(--gut-ring-panel-right, 0px);
+    bottom: calc(100% + 10px);
+    width: var(--gut-ring-panel-w, 540px);
+    transform-origin: bottom right;
+}
+#gut.is-ring .gut-panel::after {
+    height: 18px;
 }
 
 #gut .gut-sr-only {
@@ -674,6 +834,151 @@ body.zero-state-theme #gut .gut-meta { text-shadow: none; }
     color: var(--gut-danger-t);
 }
 
+/* ── 新对话记忆设置条 ── */
+#gut .gut-prefs {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 8px 12px;
+    border-radius: 13px;
+    background: var(--gut-card);
+    border: 1px solid var(--gut-card-border);
+    font-size: 11.5px;
+    line-height: 16px;
+    color: var(--gut-text-2);
+    transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+#gut .gut-prefs:hover {
+    border-color: var(--gut-card-border-hover);
+}
+#gut .gut-prefs[data-disabled="1"] .gut-pref-model,
+#gut .gut-prefs[data-disabled="1"] .gut-prefs-right {
+    opacity: 0.5;
+}
+#gut .gut-prefs-left,
+#gut .gut-prefs-right {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+#gut .gut-prefs-title {
+    font-weight: 600;
+    color: var(--gut-text);
+    white-space: nowrap;
+}
+#gut .gut-prefs-label {
+    color: var(--gut-text-3);
+    white-space: nowrap;
+}
+
+#gut .gut-switch {
+    position: relative;
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: var(--gut-track);
+    border: 1px solid var(--gut-card-border);
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+#gut .gut-switch.is-on {
+    background: var(--gut-primary);
+    border-color: transparent;
+}
+#gut .gut-switch-thumb {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+    transition: transform 0.2s cubic-bezier(0.2, 0, 0, 1);
+}
+#gut[data-theme="dark"] .gut-switch.is-on .gut-switch-thumb {
+    background: #0f172a;
+}
+#gut .gut-switch.is-on .gut-switch-thumb {
+    transform: translateX(12px);
+}
+
+#gut .gut-pref-model {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 148px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--gut-state);
+    border: 1px solid var(--gut-card-border);
+    color: var(--gut-text-3);
+    font-size: 11px;
+    white-space: nowrap;
+}
+#gut .gut-pref-model[data-has="1"] {
+    background: var(--gut-primary-bg);
+    border-color: transparent;
+    color: var(--gut-primary-on-bg);
+    font-weight: 500;
+}
+#gut .gut-pref-model-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#gut .gut-pref-clear {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-right: -3px;
+    border-radius: 50%;
+    font-size: 12px;
+    line-height: 1;
+    opacity: 0.72;
+    transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+#gut .gut-pref-clear:hover {
+    opacity: 1;
+    background: rgba(0, 0, 0, 0.12);
+}
+#gut[data-theme="dark"] .gut-pref-clear:hover {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+#gut .gut-seg {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--gut-state);
+    border: 1px solid var(--gut-card-border);
+}
+#gut .gut-seg-btn {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    color: var(--gut-text-2);
+    white-space: nowrap;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+#gut .gut-seg-btn:hover {
+    color: var(--gut-text);
+    background: var(--gut-state);
+}
+#gut .gut-seg-btn.is-active {
+    background: var(--gut-primary-bg);
+    color: var(--gut-primary-on-bg);
+    font-weight: 600;
+}
+
 /* ── 面板底部 ── */
 #gut .gut-foot {
     display: flex;
@@ -776,10 +1081,14 @@ body.zero-state-theme #gut .gut-meta { text-shadow: none; }
     #gut *, #gut *::before, #gut *::after { transition-duration: 0.001s !important; }
     #gut.is-generating .gut-fill::after,
     #gut.is-generating .gut-live-dot,
+    #gut.is-generating .gut-ring-svg,
     #gut.is-loading .gut-fill::after,
+    #gut.is-loading .gut-ring-svg,
     #gut.is-loading .gut-row-fill::after,
     #gut.is-loading .gut-status-dot,
     #gut:not(.is-generating):not(.is-loading) .gut-fill[data-level="danger"],
+    #gut:not(.is-generating):not(.is-loading) .gut-ring[data-level="danger"] .gut-ring-arc,
     #gut .gut-status[data-synced="1"] .gut-status-dot,
-    #gut.is-done .gut-fill { animation: none !important; }
+    #gut.is-done .gut-fill,
+    #gut.is-done .gut-ring { animation: none !important; }
 }

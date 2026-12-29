@@ -2,6 +2,7 @@ import { CFG, VERSION } from './config.js';
 import { S } from './state.js';
 import { injectStyle } from './ui.js';
 import { refresh } from './render.js';
+import { setupPrefsListeners } from './prefs.js';
 import {
     ensureBootObserver,
     healthTick,
@@ -19,16 +20,20 @@ function init() {
     window.__gutDebug = () => ({
         version: VERSION,
         page: location.pathname + location.search,
+        layout: S.layout,
         user: S.user,
         error: S.error,
         diag: S.diag,
         view: S.view,
         data: S.data,
+        prefs: S.prefs,
+        prefsDiag: S.prefsDiag,
     });
 
     const start = () => {
         injectStyle();
         setupHooks();
+        setupPrefsListeners();
         setupThemeObserver();
         ensureBootObserver();
         scheduleAttach();

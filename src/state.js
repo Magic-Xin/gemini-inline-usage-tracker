@@ -14,6 +14,7 @@ export const S = {
     anchor: null,
     areaContainer: null,
     ui: null,
+    layout: 'strip',
     currentModel: 'Gemini',
     modelCheckAt: 0,
 
@@ -44,7 +45,20 @@ export const S = {
     areaObsTarget: null,
     resizeObs: null,
     resizeObsTarget: null,
+    layoutResizeObs: null,
+    layoutResizeTarget: null,
     lastAnchorW: 0,
+    ringSyncRaf: 0,
+    ringSyncUntil: 0,
+
+    prefs: null,
+    prefsDiag: null,
+    lastRouteKey: '',
+    newChatVisitId: 0,
+    prefsAppliedVisitId: -1,
+    prefsManualVisitId: -1,
+    prefsApplying: false,
+    prefsRetryTimer: 0,
 
     areaTickTimer: 0,
     schedHandle: 0,

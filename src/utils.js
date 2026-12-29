@@ -32,6 +32,18 @@ export const setText = (el, v) => {
     if (el.textContent !== v) el.textContent = v;
 };
 
+export function extractCleanText(el) {
+    if (!el) return '';
+    const clone = el.cloneNode(true);
+    for (const trash of clone.querySelectorAll('mat-icon, svg, [aria-hidden="true"], .mat-mdc-button-touch-target')) {
+        trash.remove();
+    }
+    return (clone.textContent || '')
+        .replace(/\b(?:keyboard_arrow_down|expand_more|arrow_drop_down|chevron_right|check|check_circle|radio_button_checked|radio_button_unchecked)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
 export function fmtDuration(ms) {
     const m = Math.round(ms / 60_000);
     if (!Number.isFinite(m) || m < 1) return '';

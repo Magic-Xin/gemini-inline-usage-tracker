@@ -6,9 +6,11 @@ const rawLang =
 export const lang = /^zh/i.test(rawLang) ? 'zh' : 'en';
 export const LOCALE = lang === 'zh' ? 'zh-CN' : undefined;
 
-export const VERSION = globalThis.__APP_VERSION__ ?? '2.9.1';
+export const VERSION = globalThis.__APP_VERSION__ ?? '2.10.0';
 export const ID = 'gut';
 export const SID = 'gut-style';
+export const RING_R = 15.5;
+export const RING_CIRC = +(2 * Math.PI * RING_R).toFixed(3);
 
 export const CFG = {
     maxWidth: 760,
@@ -80,6 +82,15 @@ export const I18N = {
         announceWarn: (p) => `5小时用量 ${p}%`,
         announceDanger: (p) => `额度紧张，已用 ${p}%`,
         announceExhausted: '5小时额度已用尽',
+        prefsTitle: '新对话记忆',
+        prefsEnableTip: '新对话自动应用已记住的模型与思考等级',
+        prefsModelAuto: '切模型自动记',
+        prefsClearModel: '清除已记住的模型',
+        prefsThinking: '思考',
+        prefsLevelAuto: '不限',
+        prefsLevelLow: '低',
+        prefsLevelMed: '中',
+        prefsLevelHigh: '高',
     },
     en: {
         tip: 'Gemini usage',
@@ -129,6 +140,15 @@ export const I18N = {
         announceWarn: (p) => `5h usage ${p}%`,
         announceDanger: (p) => `Usage high, ${p}% used`,
         announceExhausted: '5h limit reached',
+        prefsTitle: 'New chat memory',
+        prefsEnableTip: 'Auto-apply saved model & thinking level in new chats',
+        prefsModelAuto: 'Auto-save model',
+        prefsClearModel: 'Clear saved model',
+        prefsThinking: 'Thinking',
+        prefsLevelAuto: 'Off',
+        prefsLevelLow: 'Low',
+        prefsLevelMed: 'Med',
+        prefsLevelHigh: 'High',
     },
 };
 
